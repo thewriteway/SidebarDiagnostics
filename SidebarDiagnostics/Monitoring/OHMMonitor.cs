@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -389,6 +389,23 @@ namespace SidebarDiagnostics.Monitoring
                 if (_voltage != null)
                 {
                     _sensorList.Add(new OHMMetric(_voltage, MetricKey.GPUVoltage, DataType.Voltage, null, roundAll));
+                }
+            }
+
+            if (metrics.IsEnabled(MetricKey.GPUPower))
+            {
+                // LibreHardwareMonitor exposes the NVML wattage as a Power-typed
+                // "GPU Package" sensor on Nvidia (the same value nvidia-smi shows)
+                // and as "GPU Core" on AMD. The NVAPI Load sensors ("GPU Power")
+                // use a different scale and are deliberately ignored.
+                ISensor _powerSensor = _hardware.Sensors
+                    .Where(s => s.SensorType == SensorType.Power && (s.Name.Contains("Package") || s.Name.Contains("GPU Core")))
+                    .FirstOrDefault() ??
+                    _hardware.Sensors.Where(s => s.SensorType == SensorType.Power).FirstOrDefault();
+
+                if (_powerSensor != null)
+                {
+                    _sensorList.Add(new OHMMetric(_powerSensor, MetricKey.GPUPower, DataType.Watts, null, roundAll));
                 }
             }
 
