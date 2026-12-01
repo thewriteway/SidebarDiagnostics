@@ -114,19 +114,6 @@ namespace SidebarDiagnostics.Monitoring
             _hardware.Update();
         }
 
-        /// <summary>
-        /// Adapter index from the LHM identifier (e.g. "/gpu-nvidia/0"), used as the
-        /// NVML device index for the power reading.
-        /// </summary>
-        private int GetAdapterIndex()
-        {
-            string _id = _hardware.Identifier.ToString();
-            int _separator = _id.LastIndexOf('/');
-            int _index;
-
-            return _separator >= 0 && int.TryParse(_id.Substring(_separator + 1), out _index) ? _index : 0;
-        }
-
         private void InitCPU(IHardware board, MetricConfig[] metrics, bool roundAll, bool allCoreClocks, bool useGHz, bool useFahrenheit, double tempAlert)
         {
             List<OHMMetric> _sensorList = new List<OHMMetric>();
@@ -407,21 +394,16 @@ namespace SidebarDiagnostics.Monitoring
 
             if (metrics.IsEnabled(MetricKey.GPUPower))
             {
-                // AMD exposes power as a Power-typed sensor ("GPU Core"). Nvidia via
-                // NVML ("GPU Package") or, failing that, the NVAPI power topology
-                // surface, which LibreHardwareMonitor exposes as Load-typed sensors.
-                ISensor _powerSensor = _hardware.Sensors.Where(s => s.SensorType == SensorType.Power && (s.Name.Contains("Package") || s.Name.Contains("GPU Core"))).FirstOrDefault() ??
+                // LibreHardwareMonitor exposes the NVML wattage as a Power-typed
+                // "GPU Package" sensor on Nvidia (the same value nvidia-smi shows)
+                // and as "GPU Core" on AMD. The NVAPI Load sensors ("GPU Power")
+                // use a different scale and are deliberately ignored.
+                ISensor _powerSensor = _hardware.Sensors
+                    .Where(s => s.SensorType == SensorType.Power && (s.Name.Contains("Package") || s.Name.Contains("GPU Core")))
+                    .FirstOrDefault() ??
                     _hardware.Sensors.Where(s => s.SensorType == SensorType.Power).FirstOrDefault();
 
-                ISensor _nvapiPower = _hardware.Sensors.Where(s => s.SensorType == SensorType.Load && s.Name == "GPU Power").FirstOrDefault();
-
-                if (_hardware.HardwareType == HardwareType.GpuNvidia)
-                {
-                    // NVML reports the same wattage as nvidia-smi; prefer it because
-                    // NVAPI topology values can be far too low on some boards.
-                    _sensorList.Add(new NvidiaPowerMetric(GetAdapterIndex(), _powerSensor ?? _nvapiPower, MetricKey.GPUPower, DataType.Watts, null, roundAll));
-                }
-                else if (_powerSensor != null)
+                if (_powerSensor != null)
                 {
                     _sensorList.Add(new OHMMetric(_powerSensor, MetricKey.GPUPower, DataType.Watts, null, roundAll));
                 }
